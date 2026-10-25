@@ -386,6 +386,12 @@ fun ImportSongsToPlaylistDialog(
                                             )
                                         }
                                         database.musicDao().insertPlaylistSongs(entities)
+                                        database.musicDao().updatePlaylistSpotifyInfo(
+                                            playlistId = playlistId,
+                                            spotifyId = spotifyKey,
+                                            spotifyUrl = "https://open.spotify.com/playlist/$spotifyKey",
+                                            lastSyncedAt = System.currentTimeMillis()
+                                        )
                                         scope.launch {
                                             importer.resolveStreamsForTracks(playlistId, res.tracks, spotifyKey)
                                         }

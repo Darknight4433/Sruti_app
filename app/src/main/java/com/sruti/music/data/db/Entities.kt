@@ -58,7 +58,10 @@ data class PlaylistEntity(
     val name: String,
     val artworkUrl: String? = null,
     val artworkUri: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val spotifyId: String? = null,
+    val spotifyUrl: String? = null,
+    val lastSyncedAt: Long = 0L
 )
 
 @Entity(tableName = "playlist_songs")

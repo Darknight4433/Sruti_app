@@ -132,6 +132,13 @@ fun PlaylistDetailScreen(
     var isMatchingInProgress by remember { mutableStateOf(false) }
     var matchingProgressText by remember { mutableStateOf<String?>(null) }
 
+    val isSyncing by com.sruti.music.online.SpotifySyncManager.isSyncing.collectAsState()
+    val activeSyncId by com.sruti.music.online.SpotifySyncManager.activeSyncPlaylistId.collectAsState()
+    val isThisPlaylistSyncing = isSyncing && activeSyncId == playlist.id
+    val isSpotifyPlaylist = remember(playlist.spotifyId, songs) {
+        !playlist.spotifyId.isNullOrBlank() || songs.any { it.trackId.startsWith("spotify_") }
+    }
+
     // Observe playlist songs from Room
     LaunchedEffect(playlist.id) {
         if (playlist.id == -999L) {
@@ -483,7 +490,10 @@ fun PlaylistDetailScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     // Availability Badges
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -511,6 +521,67 @@ fun PlaylistDetailScreen(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+                        }
+
+                        if (isSpotifyPlaylist) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF1DB954).copy(alpha = 0.16f))
+                                    .border(1.dp, Color(0xFF1DB954).copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        if (!isThisPlaylistSyncing) {
+                                            scope.launch {
+                                                Toast.makeText(context, "Checking Spotify for new tracks...", Toast.LENGTH_SHORT).show()
+                                                val res = com.sruti.music.online.SpotifySyncManager.syncPlaylistNow(context, playlist.id)
+                                                res.onSuccess { r ->
+                                                    val msg = if (r.newTracksCount > 0) {
+                                                        "Added ${r.newTracksCount} new songs from Spotify! (${r.reMatchedCount} matched)"
+                                                    } else if (r.reMatchedCount > 0) {
+                                                        "Matched ${r.reMatchedCount} songs with audio streams!"
+                                                    } else {
+                                                        "Spotify playlist is fully up to date."
+                                                    }
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                }.onFailure { e ->
+                                                    Toast.makeText(context, "Sync: ${e.message ?: "Checked"}", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isThisPlaylistSyncing) {
+                                        CircularProgressIndicator(
+                                            color = Color(0xFF1DB954),
+                                            modifier = Modifier.size(10.dp),
+                                            strokeWidth = 1.5.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Syncing...",
+                                            color = Color(0xFF1DB954),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sync,
+                                            contentDescription = "Sync Spotify",
+                                            tint = Color(0xFF1DB954),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Spotify 10m Sync",
+                                            color = Color(0xFF1DB954),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

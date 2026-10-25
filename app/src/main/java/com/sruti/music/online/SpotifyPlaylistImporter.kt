@@ -39,6 +39,15 @@ data class SpotifyImportResult(
     val playlistId: Long
 )
 
+data class SpotifySyncUpdateResult(
+    val playlistId: Long,
+    val playlistName: String,
+    val newTracksCount: Int,
+    val reMatchedCount: Int,
+    val totalTracks: Int,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 class SpotifyPlaylistImporter(private val context: Context) {
 
     private val httpClient = OkHttpClient.Builder()
@@ -53,7 +62,23 @@ class SpotifyPlaylistImporter(private val context: Context) {
         val trimmed = input.trim()
         val urlPattern = Pattern.compile("(?:playlist|album)[/:]([a-zA-Z0-9]+)")
         val matcher = urlPattern.matcher(trimmed)
-        return if (matcher.find()) matcher.group(1) else null
+        if (matcher.find()) return matcher.group(1)
+        if (trimmed.matches(Regex("^[a-zA-Z0-9]{15,30}$"))) {
+            return trimmed
+        }
+        return null
+    }
+
+    fun detectSpotifyIdFromSongs(songs: List<PlaylistSongEntity>): String? {
+        for (song in songs) {
+            if (song.trackId.startsWith("spotify_")) {
+                val parts = song.trackId.removePrefix("spotify_").split("_")
+                if (parts.isNotEmpty() && parts[0].length >= 5) {
+                    return parts[0]
+                }
+            }
+        }
+        return null
     }
 
     suspend fun fetchPlaylistTracks(
@@ -93,12 +118,15 @@ class SpotifyPlaylistImporter(private val context: Context) {
             val coverArt = playlistData.coverArt
             val tracks = playlistData.tracks
 
-            // Save to local Room Database, preserving original order exactly
+            // Save to local Room Database with spotifyId and spotifyUrl for recurring 10-minute auto-sync
             val newPlaylistId = database.musicDao().insertPlaylist(
                 PlaylistEntity(
                     name = name,
                     artworkUrl = coverArt ?: tracks.firstOrNull()?.artworkUrl,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    spotifyId = playlistId,
+                    spotifyUrl = "https://open.spotify.com/playlist/$playlistId",
+                    lastSyncedAt = System.currentTimeMillis()
                 )
             )
 
@@ -132,6 +160,127 @@ class SpotifyPlaylistImporter(private val context: Context) {
             Log.e(TAG, "Failed to import Spotify playlist into DB: ${e.message}", e)
             Result.failure(e)
         }
+    }
+
+    suspend fun syncPlaylist(playlist: PlaylistEntity): Result<SpotifySyncUpdateResult> = withContext(Dispatchers.IO) {
+        val existingSongs = database.musicDao().getSongsForPlaylistSync(playlist.id)
+        val spotifyId = playlist.spotifyId
+            ?: detectSpotifyIdFromSongs(existingSongs)
+            ?: return@withContext Result.failure(IllegalArgumentException("No Spotify playlist ID associated with '${playlist.name}'"))
+
+        // Re-fetch latest tracks from Spotify
+        val fetchResult = fetchPlaylistTracks(spotifyId)
+        val playlistData = fetchResult.getOrElse { return@withContext Result.failure(it) }
+        val remoteTracks = playlistData.tracks
+
+        fun normalizeKey(title: String, artist: String): String {
+            val cleanT = title.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val cleanA = artist.lowercase().replace(Regex("[^a-z0-9]"), "")
+            return "$cleanT###$cleanA"
+        }
+
+        val existingKeys = existingSongs.map { normalizeKey(it.title, it.artist) }.toSet()
+        val newTracks = remoteTracks.filter { normalizeKey(it.title, it.artist) !in existingKeys }
+
+        var currentMaxOrder = existingSongs.maxOfOrNull { it.sortOrder } ?: -1
+        val newEntities = if (newTracks.isNotEmpty()) {
+            val entities = newTracks.mapIndexed { index, track ->
+                currentMaxOrder++
+                PlaylistSongEntity(
+                    playlistId = playlist.id,
+                    trackId = "spotify_${spotifyId}_sync_${System.currentTimeMillis()}_$index",
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    durationSeconds = track.durationSeconds,
+                    mediaUriString = track.audioPreviewUrl,
+                    artworkUriString = track.artworkUrl ?: playlist.artworkUrl,
+                    artworkResId = com.sruti.music.R.drawable.sruti_artwork_fallback,
+                    sourceId = if (track.audioPreviewUrl != null) "spotify_preview" else "",
+                    sortOrder = currentMaxOrder,
+                    addedAt = System.currentTimeMillis()
+                )
+            }
+            database.musicDao().insertPlaylistSongs(entities)
+            Log.d(TAG, "Sync: Added ${entities.size} new songs to playlist '${playlist.name}'")
+            entities
+        } else {
+            emptyList()
+        }
+
+        // Match newly added songs
+        if (newEntities.isNotEmpty()) {
+            newTracks.forEachIndexed { index, track ->
+                val entity = newEntities[index]
+                try {
+                    val (matched, conf) = MusicSourceRegistry.matchTrackOnline(
+                        title = track.title,
+                        artist = track.artist,
+                        durationSeconds = track.durationSeconds
+                    )
+                    if (matched != null && conf != MatchConfidence.UNMATCHED) {
+                        database.musicDao().updateTrackResolution(
+                            playlistId = playlist.id,
+                            trackId = entity.trackId,
+                            mediaUri = matched.streamUrl,
+                            artworkUri = matched.artworkUrl ?: track.artworkUrl,
+                            sourceId = matched.sourceId
+                        )
+                        Log.d(TAG, "Sync matched new track '${track.title}' -> ${matched.sourceId}")
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Sync match error for '${track.title}': ${e.message}")
+                }
+            }
+        }
+
+        // Also re-attempt matching for any previously unmatched songs in this playlist
+        var reMatchedCount = 0
+        val unmatchedSongs = database.musicDao().getUnmatchedSongsForPlaylist(playlist.id)
+        for (song in unmatchedSongs) {
+            try {
+                val (matched, conf) = MusicSourceRegistry.matchTrackOnline(
+                    title = song.title,
+                    artist = song.artist,
+                    durationSeconds = song.durationSeconds
+                )
+                if (matched != null && conf != MatchConfidence.UNMATCHED) {
+                    database.musicDao().updateTrackResolution(
+                        playlistId = playlist.id,
+                        trackId = song.trackId,
+                        mediaUri = matched.streamUrl,
+                        artworkUri = matched.artworkUrl ?: song.artworkUriString,
+                        sourceId = matched.sourceId
+                    )
+                    reMatchedCount++
+                    Log.d(TAG, "Sync re-matched previously unmatched track '${song.title}' -> ${matched.sourceId}")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Sync re-match error for '${song.title}': ${e.message}")
+            }
+        }
+
+        // Update playlist Spotify metadata and sync time
+        database.musicDao().updatePlaylistSpotifyInfo(
+            playlistId = playlist.id,
+            spotifyId = spotifyId,
+            spotifyUrl = "https://open.spotify.com/playlist/$spotifyId",
+            lastSyncedAt = System.currentTimeMillis()
+        )
+        if (playlist.artworkUrl.isNullOrBlank() && !playlistData.coverArt.isNullOrBlank()) {
+            database.musicDao().updatePlaylistArtworkUrl(playlist.id, playlistData.coverArt)
+        }
+
+        val totalTracks = existingSongs.size + newTracks.size
+        Result.success(
+            SpotifySyncUpdateResult(
+                playlistId = playlist.id,
+                playlistName = playlist.name,
+                newTracksCount = newTracks.size,
+                reMatchedCount = reMatchedCount,
+                totalTracks = totalTracks
+            )
+        )
     }
 
     suspend fun resolveStreamsForTracks(

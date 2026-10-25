@@ -40,7 +40,10 @@ interface MusicDao {
         SELECT id, name, 
             COALESCE(artworkUrl, (SELECT artworkUriString FROM playlist_songs WHERE playlistId = playlists.id AND artworkUriString IS NOT NULL AND artworkUriString != '' LIMIT 1)) AS artworkUrl,
             artworkUri,
-            createdAt 
+            createdAt,
+            spotifyId,
+            spotifyUrl,
+            lastSyncedAt
         FROM playlists 
         ORDER BY createdAt DESC
     """)
@@ -50,11 +53,26 @@ interface MusicDao {
         SELECT id, name, 
             COALESCE(artworkUrl, (SELECT artworkUriString FROM playlist_songs WHERE playlistId = :playlistId AND artworkUriString IS NOT NULL AND artworkUriString != '' LIMIT 1)) AS artworkUrl,
             artworkUri,
-            createdAt 
+            createdAt,
+            spotifyId,
+            spotifyUrl,
+            lastSyncedAt
         FROM playlists 
         WHERE id = :playlistId
     """)
     suspend fun getPlaylistById(playlistId: Long): PlaylistEntity?
+
+    @Query("SELECT * FROM playlists")
+    suspend fun getAllPlaylistsSync(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlists WHERE spotifyId IS NOT NULL AND spotifyId != ''")
+    suspend fun getSpotifyPlaylistsSync(): List<PlaylistEntity>
+
+    @Query("UPDATE playlists SET spotifyId = :spotifyId, spotifyUrl = :spotifyUrl, lastSyncedAt = :lastSyncedAt WHERE id = :playlistId")
+    suspend fun updatePlaylistSpotifyInfo(playlistId: Long, spotifyId: String?, spotifyUrl: String?, lastSyncedAt: Long)
+
+    @Query("UPDATE playlists SET lastSyncedAt = :lastSyncedAt WHERE id = :playlistId")
+    suspend fun updatePlaylistSyncTime(playlistId: Long, lastSyncedAt: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
@@ -76,6 +94,12 @@ interface MusicDao {
 
     @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId ORDER BY sortOrder ASC")
     fun getSongsForPlaylist(playlistId: Long): Flow<List<PlaylistSongEntity>>
+
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId ORDER BY sortOrder ASC")
+    suspend fun getSongsForPlaylistSync(playlistId: Long): List<PlaylistSongEntity>
+
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId AND (mediaUriString IS NULL OR mediaUriString = '' OR sourceId = 'spotify_preview')")
+    suspend fun getUnmatchedSongsForPlaylist(playlistId: Long): List<PlaylistSongEntity>
 
     @Query("SELECT * FROM playlist_songs")
     fun getAllPlaylistSongs(): Flow<List<PlaylistSongEntity>>

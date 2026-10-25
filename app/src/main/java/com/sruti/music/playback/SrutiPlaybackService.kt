@@ -45,6 +45,8 @@ class SrutiPlaybackService : MediaSessionService() {
             .setSessionActivity(pendingIntent)
             .setCallback(SrutiMediaSessionCallback())
             .build()
+
+        com.sruti.music.online.SpotifySyncManager.start(this)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
