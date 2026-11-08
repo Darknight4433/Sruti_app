@@ -1,4 +1,4 @@
-package com.sruti.music.ui
+﻿package com.sruti.music.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -55,7 +55,7 @@ fun MainScreen(themeId: String = "pure_black") {
     val database = remember { SrutiDatabase.getDatabase(context) }
 
     val userProfile by authRepo.userProfile.collectAsState()
-    val backgroundStyle by prefsRepo.backgroundStyle.collectAsState(initial = "solid_dark")
+    val backgroundStyle by prefsRepo.backgroundStyle.collectAsState(initial = "dynamic")
     val backgroundIntensity by prefsRepo.backgroundIntensity.collectAsState(initial = "balanced")
 
     var currentTab by remember { mutableStateOf(NavigationTab.HOME) }

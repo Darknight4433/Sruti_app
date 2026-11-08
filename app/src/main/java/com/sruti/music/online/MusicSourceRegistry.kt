@@ -9,6 +9,7 @@ object MusicSourceRegistry {
     private const val TAG = "MusicSourceRegistry"
 
     val sources: List<MusicSource> = listOf(
+        YouTubeMusicSource(),
         SaavnMusicSource(),
         JamendoMusicSource()
     )

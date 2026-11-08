@@ -1,4 +1,4 @@
-package com.sruti.music.data
+﻿package com.sruti.music.data
 
 import android.accounts.AccountManager
 import android.content.Context
@@ -112,7 +112,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val backgroundStyle: Flow<String> = context.dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.BACKGROUND_STYLE] ?: "solid_dark"
+        preferences[PreferencesKeys.BACKGROUND_STYLE] ?: "dynamic"
     }
 
     suspend fun saveBackgroundStyle(style: String) {

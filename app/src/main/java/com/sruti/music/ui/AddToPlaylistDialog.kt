@@ -102,6 +102,7 @@ fun AddToPlaylistDialog(
                         )
                     }
                     database.musicDao().insertPlaylistSongs(entities)
+                    com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, newPlaylist.id)
                     Toast.makeText(context, "Added ${entities.size} songs to new playlist!", Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
@@ -262,6 +263,7 @@ fun AddToPlaylistDialog(
                                                     )
                                                 }
                                                 database.musicDao().insertPlaylistSongs(entities)
+                                                com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, pl.id)
                                                 playlistExistingMap = playlistExistingMap + (pl.id to (existingInPlaylist + toAddTracks.map { it.id }))
                                                 val msg = if (entities.size == 1) "Added '${entities.first().title}' to '${pl.name}'!" else "Added ${entities.size} songs to '${pl.name}'!"
                                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

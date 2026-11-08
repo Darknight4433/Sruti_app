@@ -54,7 +54,10 @@ fun CreatePlaylistDialog(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            selectedArtworkUri = uri
+            scope.launch {
+                val permanentUri = com.sruti.music.util.ImageStorageHelper.saveImagePermanently(context, uri, "playlist_cover")
+                selectedArtworkUri = if (permanentUri != null) Uri.parse(permanentUri) else uri
+            }
         }
     }
 
@@ -194,6 +197,7 @@ fun CreatePlaylistDialog(
                                     createdAt = System.currentTimeMillis()
                                 )
                                 val newId = database.musicDao().insertPlaylist(createdEntity)
+                                com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, newId)
                                 isSubmitting = false
                                 onPlaylistCreated(createdEntity.copy(id = newId))
                             } catch (e: Exception) {

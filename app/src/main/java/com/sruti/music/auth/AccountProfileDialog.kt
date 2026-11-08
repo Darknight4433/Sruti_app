@@ -39,6 +39,8 @@ import com.sruti.music.components.GlassBadge
 import com.sruti.music.theme.GlassWhite
 import com.sruti.music.theme.LocalDynamicTheme
 import com.sruti.music.theme.NeonPurple
+import com.sruti.music.sync.FirestoreSyncManager
+import android.widget.Toast
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,7 +90,8 @@ fun AccountProfileDialog(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                authRepo.updatePhotoUrl(uri.toString())
+                val permanentUri = com.sruti.music.util.ImageStorageHelper.saveImagePermanently(context, uri, "profile_avatar") ?: uri.toString()
+                authRepo.updatePhotoUrl(permanentUri)
             }
         }
     }
@@ -504,6 +507,129 @@ fun AccountProfileDialog(
                                     tint = GlassWhite.copy(alpha = 0.6f),
                                     modifier = Modifier.size(18.dp)
                                 )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // Cloud Sync & Backup Card
+                    var isSyncing by remember { mutableStateOf(false) }
+                    var syncStatusText by remember { mutableStateOf<String?>(null) }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF15171C))
+                            .border(1.dp, Color(0xFF27272A), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudSync,
+                                        contentDescription = "Cloud Sync",
+                                        tint = Color(0xFF1DB954),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Cloud Backup & Restore",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = syncStatusText ?: "Sync playlists & favorites with Firestore",
+                                            color = if (syncStatusText != null) Color(0xFF1DB954) else GlassWhite.copy(alpha = 0.70f),
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        isSyncing = true
+                                        syncStatusText = "Backing up to Cloud..."
+                                        scope.launch {
+                                            try {
+                                                FirestoreSyncManager.backupAll(context)
+                                                syncStatusText = "Backup complete!"
+                                                Toast.makeText(context, "Playlists & favorites backed up to Cloud!", Toast.LENGTH_SHORT).show()
+                                            } catch (e: Exception) {
+                                                syncStatusText = "Backup failed: ${e.message}"
+                                            } finally {
+                                                isSyncing = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !isSyncing,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFF1E293B),
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudUpload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color(0xFF38BDF8)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Backup", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+
+                                Button(
+                                    onClick = {
+                                        isSyncing = true
+                                        syncStatusText = "Restoring from Cloud..."
+                                        scope.launch {
+                                            try {
+                                                val count = FirestoreSyncManager.restoreUserData(context)
+                                                syncStatusText = if (count > 0) "Restored $count playlists!" else "No new cloud data found"
+                                                Toast.makeText(context, syncStatusText, Toast.LENGTH_SHORT).show()
+                                            } catch (e: Exception) {
+                                                syncStatusText = "Restore failed: ${e.message}"
+                                            } finally {
+                                                isSyncing = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !isSyncing,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFF1E293B),
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDownload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color(0xFF4ADE80)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Restore", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }

@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
         PlaybackStateManager.init(this)
         com.sruti.music.online.SpotifySyncManager.start(this)
+        com.sruti.music.sync.FirestoreSyncManager.start(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

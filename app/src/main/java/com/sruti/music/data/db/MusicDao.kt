@@ -1,7 +1,9 @@
-package com.sruti.music.data.db
+﻿package com.sruti.music.data.db
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+
+data class TrackResolutionItem(val playlistId: Long, val trackId: String, val mediaUri: String?, val artworkUri: String?, val sourceId: String)
 
 @Dao
 interface MusicDao {
@@ -9,6 +11,8 @@ interface MusicDao {
     // --- Favorites ---
     @Query("SELECT * FROM favorites ORDER BY addedAt DESC")
     fun getAllFavorites(): Flow<List<FavoriteEntity>>
+    @Query("SELECT * FROM favorites")
+    suspend fun getAllFavoritesSync(): List<FavoriteEntity>
 
     @Query("SELECT trackId FROM favorites")
     fun getAllFavoriteIds(): Flow<List<String>>
@@ -115,6 +119,13 @@ interface MusicDao {
 
     @Query("UPDATE playlist_songs SET mediaUriString = :mediaUri, artworkUriString = :artworkUri, sourceId = :sourceId WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun updateTrackResolution(playlistId: Long, trackId: String, mediaUri: String?, artworkUri: String?, sourceId: String)
+
+    @Transaction
+    suspend fun updateTrackResolutions(resolutions: List<TrackResolutionItem>) {
+        for (item in resolutions) {
+            updateTrackResolution(item.playlistId, item.trackId, item.mediaUri, item.artworkUri, item.sourceId)
+        }
+    }
 
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun removeSongFromPlaylist(playlistId: Long, trackId: String)

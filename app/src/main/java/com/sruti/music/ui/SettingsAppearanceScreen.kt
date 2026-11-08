@@ -1,4 +1,4 @@
-package com.sruti.music.ui
+﻿package com.sruti.music.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,7 +79,7 @@ fun SettingsAppearanceScreen(
     val scope = rememberCoroutineScope()
 
     val selectedThemeId by prefsRepo.selectedThemeId.collectAsState(initial = "pure_black")
-    val selectedBgStyle by prefsRepo.backgroundStyle.collectAsState(initial = "solid_dark")
+    val selectedBgStyle by prefsRepo.backgroundStyle.collectAsState(initial = "dynamic")
     val selectedBgIntensity by prefsRepo.backgroundIntensity.collectAsState(initial = "balanced")
     val authRepo = remember { com.sruti.music.auth.FirebaseAuthRepository.getInstance(context) }
     val userProfile by authRepo.userProfile.collectAsState()
@@ -399,7 +399,7 @@ fun SettingsAppearanceScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = if (isDynamicActive) "Active • Whole app adapting to song" else "Disabled • Static Background",
+                                        text = if (isDynamicActive) "Active â€¢ Whole app adapting to song" else "Disabled â€¢ Static Background",
                                         color = if (isDynamicActive) dynamicTheme.primary else GlassWhite.copy(alpha = 0.65f),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
@@ -501,7 +501,7 @@ fun SettingsAppearanceScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Ready • Play any song to watch whole app background adapt live",
+                                            text = "Ready â€¢ Play any song to watch whole app background adapt live",
                                             color = GlassWhite.copy(alpha = 0.75f),
                                             fontSize = 12.sp
                                         )
@@ -767,7 +767,7 @@ fun SettingsAppearanceScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "v1.1.0 • Made by Kavexa",
+                        text = "v1.1.0 â€¢ Made by Kavexa",
                         color = dynamicTheme.primary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium

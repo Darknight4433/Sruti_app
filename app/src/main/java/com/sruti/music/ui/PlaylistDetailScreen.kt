@@ -71,7 +71,7 @@ enum class PlaylistViewMode {
     COMPACT
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlaylistDetailScreen(
     playlist: PlaylistEntity,
@@ -121,10 +121,11 @@ fun PlaylistDetailScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            val uriStr = uri.toString()
-            playlistCustomArtwork = uriStr
             scope.launch {
-                database.musicDao().updatePlaylistArtworkUri(playlist.id, uriStr)
+                val permanentUri = com.sruti.music.util.ImageStorageHelper.saveImagePermanently(context, uri, "playlist_${playlist.id}") ?: uri.toString()
+                playlistCustomArtwork = permanentUri
+                database.musicDao().updatePlaylistArtworkUri(playlist.id, permanentUri)
+                com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
             }
         }
     }
@@ -227,6 +228,7 @@ fun PlaylistDetailScreen(
     }
 
     // Auto-matching engine that loops until all possible tracks are matched
+    // Auto-matching engine that loops until all possible tracks are matched (batched to prevent UI freezes)
     fun startAutoMatchingLoop() {
         if (isMatchingInProgress) return
         isMatchingInProgress = true
@@ -237,9 +239,12 @@ fun PlaylistDetailScreen(
 
             while (unmatchedList.isNotEmpty() && pass <= 3) {
                 var passResolved = 0
+                val batch = mutableListOf<com.sruti.music.data.db.TrackResolutionItem>()
                 unmatchedList.forEachIndexed { idx, song ->
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        matchingProgressText = "Matching ${idx + 1}/${unmatchedList.size} (Pass $pass): ${song.title}"
+                    if (idx % 5 == 0 || idx == unmatchedList.lastIndex) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            matchingProgressText = "Matching ${idx + 1}/${unmatchedList.size} (Pass $pass): ${song.title}"
+                        }
                     }
 
                     val (matchedTrack, confidence) = MusicSourceRegistry.matchTrackOnline(
@@ -249,17 +254,28 @@ fun PlaylistDetailScreen(
                     )
 
                     if (matchedTrack != null && confidence != MatchConfidence.UNMATCHED) {
-                        database.musicDao().updateTrackResolution(
-                            playlistId = playlist.id,
-                            trackId = song.trackId,
-                            mediaUri = matchedTrack.streamUrl,
-                            artworkUri = matchedTrack.artworkUrl ?: song.artworkUriString,
-                            sourceId = matchedTrack.sourceId
+                        batch.add(
+                            com.sruti.music.data.db.TrackResolutionItem(
+                                playlistId = playlist.id,
+                                trackId = song.trackId,
+                                mediaUri = matchedTrack.streamUrl,
+                                artworkUri = matchedTrack.artworkUrl ?: song.artworkUriString,
+                                sourceId = matchedTrack.sourceId
+                            )
                         )
                         passResolved++
                         resolvedTotal++
                     }
-                    kotlinx.coroutines.delay(100)
+
+                    if (batch.size >= 15 || (idx == unmatchedList.lastIndex && batch.isNotEmpty())) {
+                        try {
+                            database.musicDao().updateTrackResolutions(batch)
+                            batch.clear()
+                        } catch (e: Exception) {
+                            android.util.Log.w("PlaylistDetail", "Batch match error: ${e.message}")
+                        }
+                    }
+                    kotlinx.coroutines.delay(60)
                 }
 
                 // Check remaining
@@ -271,12 +287,11 @@ fun PlaylistDetailScreen(
             }
 
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                matchingProgressText = if (unmatchedList.isEmpty()) "All tracks matched & playable! 🎉" else "Matched $resolvedTotal tracks! (${unmatchedList.size} remaining)"
+                matchingProgressText = if (unmatchedList.isEmpty()) "All tracks matched & playable! ðŸŽ‰" else "Matched $resolvedTotal tracks! (${unmatchedList.size} remaining)"
                 isMatchingInProgress = false
             }
         }
     }
-
     // Single track on-demand match
     fun matchSingleTrack(song: PlaylistSongEntity) {
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -451,7 +466,15 @@ fun PlaylistDetailScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 200.dp)
+            ) {
+                item(key = "header_card") {
+                    Spacer(modifier = Modifier.height(10.dp))
 
             // Playlist Header Card with Authoritative Artwork
             Row(
@@ -489,10 +512,11 @@ fun PlaylistDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Availability Badges
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // Availability Badges in FlowRow (Clean wrapping, zero squishing!)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(
                             modifier = Modifier
@@ -502,6 +526,7 @@ fun PlaylistDetailScreen(
                         ) {
                             Text(
                                 text = "${playableSongs.size} Playable",
+                                maxLines = 1,
                                 color = dynamicTheme.primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -517,6 +542,7 @@ fun PlaylistDetailScreen(
                             ) {
                                 Text(
                                     text = "$unplayableCount Unmatched",
+                                    maxLines = 1,
                                     color = Color(0xFFFF8A80),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
@@ -562,6 +588,7 @@ fun PlaylistDetailScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = "Syncing...",
+                                            maxLines = 1,
                                             color = Color(0xFF1DB954),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
@@ -575,7 +602,8 @@ fun PlaylistDetailScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "Spotify 10m Sync",
+                                            text = "Spotify Sync",
+                                            maxLines = 1,
                                             color = Color(0xFF1DB954),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
@@ -587,9 +615,11 @@ fun PlaylistDetailScreen(
                     }
                 }
             }
+                }
 
             // Continuous Auto-Match Banner (if unmatched tracks exist)
-            if (unplayableCount > 0) {
+                if (unplayableCount > 0) {
+                    item(key = "automatch_banner") {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
@@ -649,10 +679,12 @@ fun PlaylistDetailScreen(
                     }
                 }
             }
+                    }
 
-            Spacer(modifier = Modifier.height(14.dp))
 
-            // Action Buttons Row: Authentic Spotify Layout (No text squishing!)
+                item(key = "action_buttons") {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    // Action Buttons Row: Authentic Spotify Layout (No text squishing!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -756,10 +788,12 @@ fun PlaylistDetailScreen(
                     }
                 }
             }
+                }
 
-            Spacer(modifier = Modifier.height(14.dp))
 
-            // Tracks List Section Header (Zero collisions!)
+                item(key = "tracks_header") {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    // Tracks List Section Header (Zero collisions!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -879,10 +913,12 @@ fun PlaylistDetailScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
             // Track List Items or Empty State (Generous 200dp bottom clearance!)
-            if (sortedSongs.isEmpty()) {
+                if (sortedSongs.isEmpty()) {
+                    item(key = "empty_state") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -933,12 +969,8 @@ fun PlaylistDetailScreen(
                         }
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    contentPadding = PaddingValues(bottom = 200.dp)
-                ) {
+                    }
+                } else {
                     itemsIndexed(sortedSongs, key = { _, s -> s.id }) { index, song ->
                         val isPlayable = !song.mediaUriString.isNullOrBlank()
                         val isCurrent = playbackState.currentTrack.id == song.trackId
@@ -984,6 +1016,7 @@ fun PlaylistDetailScreen(
                                 onRemoveFromPlaylist = {
                                     scope.launch {
                                         database.musicDao().removeSongFromPlaylist(playlist.id, song.trackId)
+                                        com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
                                         Toast.makeText(context, "Removed from playlist", Toast.LENGTH_SHORT).show()
                                     }
                                 },
@@ -1143,6 +1176,7 @@ fun PlaylistDetailScreen(
                                     toRemove.forEach { trackId ->
                                         database.musicDao().removeSongFromPlaylist(playlist.id, trackId)
                                     }
+                                    com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
                                     Toast.makeText(context, "Removed ${toRemove.size} songs", Toast.LENGTH_SHORT).show()
                                     isSelectionMode = false
                                     selectedTrackIds = emptySet()
@@ -1225,6 +1259,7 @@ fun PlaylistDetailScreen(
                         scope.launch {
                             database.musicDao().deletePlaylist(playlist.id)
                             database.musicDao().deletePlaylistSongs(playlist.id)
+                            com.sruti.music.sync.FirestoreSyncManager.deletePlaylistAsync(context, playlist.id, playlist.spotifyId)
                             showDeleteConfirmDialog = false
                             onBackClick()
                         }
@@ -1251,7 +1286,7 @@ fun PlaylistDetailScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PlaylistTrackRowItem(
     index: Int,
@@ -1445,7 +1480,7 @@ private fun PlaylistTrackRowItem(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PlaylistCompactRowItem(
     index: Int,

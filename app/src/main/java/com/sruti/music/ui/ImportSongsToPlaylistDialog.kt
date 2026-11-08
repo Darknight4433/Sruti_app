@@ -1,4 +1,4 @@
-package com.sruti.music.ui
+﻿package com.sruti.music.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -144,6 +144,7 @@ fun ImportSongsToPlaylistDialog(
                 )
             }
             database.musicDao().insertPlaylistSongs(entities)
+            com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlistId)
             Toast.makeText(context, "Added ${entities.size} songs to playlist!", Toast.LENGTH_SHORT).show()
             onDismiss()
         }
@@ -386,6 +387,7 @@ fun ImportSongsToPlaylistDialog(
                                             )
                                         }
                                         database.musicDao().insertPlaylistSongs(entities)
+                                        com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlistId)
                                         database.musicDao().updatePlaylistSpotifyInfo(
                                             playlistId = playlistId,
                                             spotifyId = spotifyKey,
@@ -621,7 +623,7 @@ fun ImportSongsToPlaylistDialog(
                                             }
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = "${track.artist} • ${track.durationText}",
+                                                text = "${track.artist} â€¢ ${track.durationText}",
                                                 color = Color(0xFFA1A1AA),
                                                 fontSize = 11.5.sp,
                                                 maxLines = 1
@@ -656,7 +658,7 @@ fun ImportSongsToPlaylistDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Done • Add ${selectedTrackIds.size} Songs to Playlist",
+                            text = "Done â€¢ Add ${selectedTrackIds.size} Songs to Playlist",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp
                         )

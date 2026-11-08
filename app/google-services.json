@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "142364649594-qffaur0m3jmcvpjhcqdtl7l57vcn5vcv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sruti.music",
+            "certificate_hash": "e45d806343776a5e52949097d7f349180df2440e"
+          }
+        },
+        {
           "client_id": "142364649594-jp2u0lpvoog308mdc15g1ndt3gsp871a.apps.googleusercontent.com",
           "client_type": 3
         }

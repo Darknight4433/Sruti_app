@@ -40,6 +40,20 @@ class FirebaseAuthRepository(private val context: Context) {
         }
     }
 
+    private fun saveAndSyncProfile(profile: UserProfile) {
+        val prefs = context.getSharedPreferences("sruti_auth_prefs", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("user_uid", profile.uid)
+            .putString("user_name", profile.displayName)
+            .putString("user_email", profile.email)
+            .putString("user_photo", profile.photoUrl)
+            .putBoolean("is_authenticated", profile.isAuthenticated)
+            .apply()
+        if (profile.isAuthenticated) {
+            com.sruti.music.sync.FirestoreSyncManager.restoreUserDataAsync(context)
+        }
+    }
+
     fun setGoogleAccount(
         email: String,
         displayName: String? = null,
@@ -62,14 +76,10 @@ class FirebaseAuthRepository(private val context: Context) {
                 .ifBlank { prefix }
         }
 
-        val effectivePhoto = if (!photoUrl.isNullOrBlank()) {
+                val effectivePhoto = if (!photoUrl.isNullOrBlank() && !photoUrl.contains("gravatar.com")) {
             photoUrl
         } else {
-            val hash = try {
-                val md = java.security.MessageDigest.getInstance("MD5")
-                java.math.BigInteger(1, md.digest(trimmedEmail.lowercase().toByteArray())).toString(16).padStart(32, '0')
-            } catch (e: Exception) { "" }
-            if (hash.isNotEmpty()) "https://www.gravatar.com/avatar/$hash?s=256&d=identicon" else null
+            null
         }
 
         val profile = UserProfile(
@@ -91,6 +101,7 @@ class FirebaseAuthRepository(private val context: Context) {
             .putBoolean("is_authenticated", true)
             .apply()
         Log.d(TAG, "Google account set: ${profile.displayName} (${profile.email}), photo: ${profile.photoUrl}")
+        saveAndSyncProfile(profile)
 
         // Also initiate background Firebase anonymous auth session if needed for Firestore/storage tokens
         if (auth.currentUser == null) {
@@ -125,6 +136,7 @@ class FirebaseAuthRepository(private val context: Context) {
                 .putBoolean("is_authenticated", true)
                 .apply()
             _userProfile.value = profile
+            saveAndSyncProfile(profile)
             Log.d(TAG, "signInWithGoogleProvider success: authenticated=${profile.isAuthenticated}")
             Result.success(profile)
         } catch (e: Exception) {
@@ -139,7 +151,7 @@ class FirebaseAuthRepository(private val context: Context) {
         val uid = prefs.getString("user_uid", null) ?: return null
         val name = prefs.getString("user_name", null)
         val email = prefs.getString("user_email", null)
-        val photo = prefs.getString("user_photo", null)
+        val photo = prefs.getString("user_photo", null)?.takeIf { !it.contains("gravatar.com") }
         return UserProfile(
             isAuthenticated = true,
             uid = uid,
@@ -181,6 +193,7 @@ class FirebaseAuthRepository(private val context: Context) {
             val result = auth.signInWithCredential(credential).await()
             val profile = mapUser(result.user)
             _userProfile.value = profile
+            saveAndSyncProfile(profile)
             Log.d(TAG, "signInWithGoogle success: ${profile.displayName} (${profile.email})")
             Result.success(profile)
         } catch (e: Exception) {
@@ -194,6 +207,7 @@ class FirebaseAuthRepository(private val context: Context) {
             val result = auth.signInWithEmailAndPassword(email.trim(), pass).await()
             val profile = mapUser(result.user)
             _userProfile.value = profile
+            saveAndSyncProfile(profile)
             Result.success(profile)
         } catch (e: Exception) {
             Log.e(TAG, "signInWithEmail failed: ${e.message}", e)
@@ -213,6 +227,7 @@ class FirebaseAuthRepository(private val context: Context) {
             }
             val profile = mapUser(auth.currentUser)
             _userProfile.value = profile
+            saveAndSyncProfile(profile)
             Result.success(profile)
         } catch (e: Exception) {
             Log.e(TAG, "signUpWithEmail failed: ${e.message}", e)
@@ -225,6 +240,7 @@ class FirebaseAuthRepository(private val context: Context) {
             val result = auth.signInAnonymously().await()
             val profile = mapUser(result.user)
             _userProfile.value = profile
+            saveAndSyncProfile(profile)
             Result.success(profile)
         } catch (e: Exception) {
             Log.e(TAG, "signInAnonymously failed: ${e.message}", e)
