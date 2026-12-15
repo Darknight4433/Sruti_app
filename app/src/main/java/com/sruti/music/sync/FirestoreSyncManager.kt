@@ -141,69 +141,83 @@ object FirestoreSyncManager {
         }
     }
 
+    private suspend fun ensureFirebaseAuthTokenOrThrow() {
+        if (auth.currentUser == null) {
+            auth.signInAnonymously().await()
+            Log.d(TAG, "Initialized anonymous token for Firestore access")
+        }
+    }
+
     private suspend fun ensureFirebaseAuthToken() {
         if (auth.currentUser == null) {
             runCatching {
                 auth.signInAnonymously().await()
                 Log.d(TAG, "Initialized anonymous token for Firestore access")
+            }.onFailure { e ->
+                Log.e(TAG, "Anonymous sign-in failed (check Firebase Auth > Anonymous enabled): ${e.message}")
             }
         }
     }
 
     suspend fun backupPlaylist(context: Context, playlistId: Long) = withContext(Dispatchers.IO) {
-        val database = SrutiDatabase.getDatabase(context)
-
         try {
-            ensureFirebaseAuthToken()
-            val userId = getCurrentUserId(context) ?: resolveUserId(context) ?: return@withContext
-            val playlist = database.musicDao().getPlaylistById(playlistId) ?: return@withContext
-            if (playlist.id == -999L) return@withContext // Do not backup virtual downloads playlist
-
-            val songs = database.musicDao().getSongsForPlaylistSync(playlistId)
-
-            val songMaps = songs.map { song ->
-                mapOf(
-                    "trackId" to song.trackId,
-                    "title" to song.title,
-                    "artist" to song.artist,
-                    "album" to song.album,
-                    "durationSeconds" to song.durationSeconds,
-                    "artworkUriString" to (song.artworkUriString ?: ""),
-                    "sourceId" to song.sourceId,
-                    "mediaUriString" to (song.mediaUriString ?: ""),
-                    "sortOrder" to song.sortOrder,
-                    "addedAt" to song.addedAt
-                )
-            }
-
-            val docData = hashMapOf(
-                "playlistId" to playlist.id,
-                "name" to playlist.name,
-                "artworkUrl" to (playlist.artworkUrl ?: ""),
-                "artworkUri" to (playlist.artworkUri ?: ""),
-                "createdAt" to playlist.createdAt,
-                "spotifyId" to (playlist.spotifyId ?: ""),
-                "spotifyUrl" to (playlist.spotifyUrl ?: ""),
-                "isSpotify" to (!playlist.spotifyId.isNullOrBlank() || songs.any { it.trackId.startsWith("spotify_") }),
-                "trackCount" to songs.size,
-                "songs" to songMaps,
-                "updatedAt" to System.currentTimeMillis()
-            )
-
-            // Stable cloud document key
-            val docKey = if (!playlist.spotifyId.isNullOrBlank()) "spotify_${playlist.spotifyId}" else "pl_${playlist.id}"
-
-            firestore.collection("users")
-                .document(userId)
-                .collection("playlists")
-                .document(docKey)
-                .set(docData, SetOptions.merge())
-                .await()
-
-            Log.d(TAG, "Successfully backed up playlist '${playlist.name}' ($docKey) with ${songs.size} tracks to Firestore")
+            backupPlaylistOrThrow(context, playlistId)
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to backup playlist to Firestore: ${e.message}")
+            Log.e(TAG, "Failed to backup playlist to Firestore: ${e.message}", e)
         }
+    }
+
+    private suspend fun backupPlaylistOrThrow(context: Context, playlistId: Long): Boolean = withContext(Dispatchers.IO) {
+        val database = SrutiDatabase.getDatabase(context)
+        ensureFirebaseAuthTokenOrThrow()
+        val userId = getCurrentUserId(context) ?: resolveUserId(context)
+            ?: throw IllegalStateException("No user ID available for backup")
+        val playlist = database.musicDao().getPlaylistById(playlistId) ?: return@withContext false
+        if (playlist.id == -999L) return@withContext false // Do not backup virtual downloads playlist
+
+        val songs = database.musicDao().getSongsForPlaylistSync(playlistId)
+
+        val songMaps = songs.map { song ->
+            mapOf(
+                "trackId" to song.trackId,
+                "title" to song.title,
+                "artist" to song.artist,
+                "album" to song.album,
+                "durationSeconds" to song.durationSeconds,
+                "artworkUriString" to (song.artworkUriString ?: ""),
+                "sourceId" to song.sourceId,
+                "mediaUriString" to (song.mediaUriString ?: ""),
+                "sortOrder" to song.sortOrder,
+                "addedAt" to song.addedAt
+            )
+        }
+
+        val docData = hashMapOf(
+            "playlistId" to playlist.id,
+            "name" to playlist.name,
+            "artworkUrl" to (playlist.artworkUrl ?: ""),
+            "artworkUri" to (playlist.artworkUri ?: ""),
+            "createdAt" to playlist.createdAt,
+            "spotifyId" to (playlist.spotifyId ?: ""),
+            "spotifyUrl" to (playlist.spotifyUrl ?: ""),
+            "isSpotify" to (!playlist.spotifyId.isNullOrBlank() || songs.any { it.trackId.startsWith("spotify_") }),
+            "trackCount" to songs.size,
+            "songs" to songMaps,
+            "updatedAt" to System.currentTimeMillis()
+        )
+
+        // Stable cloud document key
+        val docKey = if (!playlist.spotifyId.isNullOrBlank()) "spotify_${playlist.spotifyId}" else "pl_${playlist.id}"
+
+        firestore.collection("users")
+            .document(userId)
+            .collection("playlists")
+            .document(docKey)
+            .set(docData, SetOptions.merge())
+            .await()
+
+        Log.d(TAG, "Successfully backed up playlist '${playlist.name}' ($docKey) with ${songs.size} tracks to Firestore")
+        true
     }
 
     /**
@@ -216,17 +230,25 @@ object FirestoreSyncManager {
         }
     }
 
-    suspend fun backupAll(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun backupAll(context: Context) {
+        backupAllWithResult(context)
+    }
+
+    suspend fun backupAllWithResult(context: Context): Result<String> = withContext(Dispatchers.IO) {
         val database = SrutiDatabase.getDatabase(context)
 
         backupMutex.withLock {
             try {
-                ensureFirebaseAuthToken()
-                val userId = getCurrentUserId(context) ?: resolveUserId(context) ?: return@withContext
+                ensureFirebaseAuthTokenOrThrow()
+                val userId = getCurrentUserId(context) ?: resolveUserId(context)
+                    ?: return@withContext Result.failure(IllegalStateException("No user ID available"))
                 val allPlaylists = database.musicDao().getAllPlaylistsSync()
+                var playlistCount = 0
                 for (pl in allPlaylists) {
                     if (pl.id != -999L) {
-                        backupPlaylist(context, pl.id)
+                        if (backupPlaylistOrThrow(context, pl.id)) {
+                            playlistCount++
+                        }
                     }
                 }
 
@@ -258,9 +280,12 @@ object FirestoreSyncManager {
                     .set(favData, SetOptions.merge())
                     .await()
 
-                Log.d(TAG, "Successfully backed up ${favorites.size} favorites to Firestore")
+                val msg = "Backed up $playlistCount playlists & ${favorites.size} favorites!"
+                Log.d(TAG, msg)
+                Result.success(msg)
             } catch (e: Exception) {
-                Log.w(TAG, "Failed backupAll to Firestore: ${e.message}")
+                Log.e(TAG, "Failed backupAll to Firestore: ${e.message}", e)
+                Result.failure(e)
             }
         }
     }

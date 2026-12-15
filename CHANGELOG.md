@@ -4,6 +4,10 @@ All notable changes and releases for **Sruti Music** (`https://sruti-music.onren
 
 ---
 
+## v1.3.3 — Spotify Import Cloud Sync & Honest Backup Diagnostics
+- **Spotify Import Firestore Backup**: Importing or auto-syncing a Spotify playlist now triggers `FirestoreSyncManager` immediately.
+- **Real Cloud Backup Status & Diagnostics**: `FirestoreSyncManager.backupAllWithResult` now surfaces exact playlist/favorite backup counts or real Firebase auth/permission errors in the Profile dialog instead of swallowing exceptions.
+
 ## v1.3.2 — Persistent Release Signing & Complete Cloud Backup
 - **Persistent Release Keystore**: Configured a dedicated release signing key (`keystore/sruti-release.jks`) so all future APK updates install cleanly in-place without package conflict errors across devices and build machines.
 - **Complete Firestore Backup Hooks**: Added automatic cloud sync triggers for all in-app actions — liking/unliking tracks, batch-liking, renaming playlists, importing M3U/device music playlists, and deleting playlists.

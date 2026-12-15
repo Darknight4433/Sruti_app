@@ -1,4 +1,4 @@
-﻿package com.sruti.music.online
+package com.sruti.music.online
 
 import android.content.Context
 import android.util.Log
@@ -149,6 +149,7 @@ class SpotifyPlaylistImporter(private val context: Context) {
             }
 
             database.musicDao().insertPlaylistSongs(songEntities)
+            com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, newPlaylistId)
             Log.d(TAG, "Successfully imported playlist '$name' with ${tracks.size} tracks into DB (id: $newPlaylistId)")
 
             // Launch background full streaming audio resolution for each track
@@ -271,6 +272,7 @@ class SpotifyPlaylistImporter(private val context: Context) {
         if (playlist.artworkUrl.isNullOrBlank() && !playlistData.coverArt.isNullOrBlank()) {
             database.musicDao().updatePlaylistArtworkUrl(playlist.id, playlistData.coverArt)
         }
+        com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
 
         val totalTracks = existingSongs.size + newTracks.size
         Result.success(

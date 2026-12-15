@@ -567,9 +567,13 @@ fun AccountProfileDialog(
                                         syncStatusText = "Backing up to Cloud..."
                                         scope.launch {
                                             try {
-                                                FirestoreSyncManager.backupAll(context)
-                                                syncStatusText = "Backup complete!"
-                                                Toast.makeText(context, "Playlists & favorites backed up to Cloud!", Toast.LENGTH_SHORT).show()
+                                                val result = FirestoreSyncManager.backupAllWithResult(context)
+                                                result.onSuccess { msg ->
+                                                    syncStatusText = msg
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                }.onFailure { err ->
+                                                    syncStatusText = "Backup failed: ${err.localizedMessage ?: err.message}"
+                                                }
                                             } catch (e: Exception) {
                                                 syncStatusText = "Backup failed: ${e.message}"
                                             } finally {
