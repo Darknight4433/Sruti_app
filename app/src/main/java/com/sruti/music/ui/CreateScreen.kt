@@ -108,6 +108,7 @@ fun CreateScreen(
                             )
                         }
                         database.musicDao().insertPlaylistSongs(entities)
+                        com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, newPlaylistId)
                         val created = database.musicDao().getPlaylistById(newPlaylistId)
                         Toast.makeText(context, "Imported ${importedTitles.size} songs from playlist file!", Toast.LENGTH_SHORT).show()
                         if (created != null) onPlaylistClick(created)
@@ -222,6 +223,7 @@ fun CreateScreen(
                             )
                         }
                         database.musicDao().insertPlaylistSongs(songEntities)
+                        com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, newPlaylistId)
                         val pl = database.musicDao().getPlaylistById(newPlaylistId)
                         Toast.makeText(context, "Imported ${tracks.size} songs from device!", Toast.LENGTH_SHORT).show()
                         if (pl != null) onPlaylistClick(pl)
@@ -434,6 +436,7 @@ fun CreateScreen(
                     scope.launch {
                         database.musicDao().deletePlaylist(pl.id)
                         database.musicDao().deletePlaylistSongs(pl.id)
+                        com.sruti.music.sync.FirestoreSyncManager.deletePlaylistAsync(context, pl.id, pl.spotifyId)
                         playlistToDelete = null
                     }
                 }) {

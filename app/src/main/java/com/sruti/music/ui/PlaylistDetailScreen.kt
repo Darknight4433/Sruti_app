@@ -1106,6 +1106,7 @@ fun PlaylistDetailScreen(
                                     )
                                 }
                                 database.musicDao().insertFavorites(entities)
+                                com.sruti.music.sync.FirestoreSyncManager.triggerDebouncedBackup(context)
                                 Toast.makeText(context, "Added ${entities.size} songs to Liked Songs ❤️", Toast.LENGTH_SHORT).show()
                                 isSelectionMode = false
                                 selectedTrackIds = emptySet()
@@ -1229,6 +1230,7 @@ fun PlaylistDetailScreen(
                             playlistCurrentName = newName
                             scope.launch {
                                 database.musicDao().updatePlaylistName(playlist.id, newName)
+                                com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
                             }
                         }
                         showRenameDialog = false

@@ -699,6 +699,7 @@ fun LibraryScreen(
                                                     )
                                                 }
                                                 database.musicDao().insertPlaylistSongs(entities)
+                                                com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlistId)
                                                 Toast.makeText(context, "Imported ${entities.size} songs from device into library!", Toast.LENGTH_SHORT).show()
                                             }
                                         }

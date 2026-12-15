@@ -230,37 +230,35 @@ object FirestoreSyncManager {
                     }
                 }
 
-                // Also backup favorites
+                // Also backup favorites (even if empty so removals sync)
                 val favorites = database.musicDao().getAllFavoritesSync()
-                if (favorites.isNotEmpty()) {
-                    val favMaps = favorites.map { fav ->
-                        mapOf(
-                            "trackId" to fav.trackId,
-                            "title" to fav.title,
-                            "artist" to fav.artist,
-                            "album" to fav.album,
-                            "durationSeconds" to fav.durationSeconds,
-                            "mediaUriString" to (fav.mediaUriString ?: ""),
-                            "artworkUriString" to (fav.artworkUriString ?: ""),
-                            "isLocal" to fav.isLocal,
-                            "addedAt" to fav.addedAt
-                        )
-                    }
-
-                    val favData = hashMapOf(
-                        "items" to favMaps,
-                        "updatedAt" to System.currentTimeMillis()
+                val favMaps = favorites.map { fav ->
+                    mapOf(
+                        "trackId" to fav.trackId,
+                        "title" to fav.title,
+                        "artist" to fav.artist,
+                        "album" to fav.album,
+                        "durationSeconds" to fav.durationSeconds,
+                        "mediaUriString" to (fav.mediaUriString ?: ""),
+                        "artworkUriString" to (fav.artworkUriString ?: ""),
+                        "isLocal" to fav.isLocal,
+                        "addedAt" to fav.addedAt
                     )
-
-                    firestore.collection("users")
-                        .document(userId)
-                        .collection("data")
-                        .document("favorites")
-                        .set(favData, SetOptions.merge())
-                        .await()
-
-                    Log.d(TAG, "Successfully backed up ${favorites.size} favorites to Firestore")
                 }
+
+                val favData = hashMapOf(
+                    "items" to favMaps,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+
+                firestore.collection("users")
+                    .document(userId)
+                    .collection("data")
+                    .document("favorites")
+                    .set(favData, SetOptions.merge())
+                    .await()
+
+                Log.d(TAG, "Successfully backed up ${favorites.size} favorites to Firestore")
             } catch (e: Exception) {
                 Log.w(TAG, "Failed backupAll to Firestore: ${e.message}")
             }

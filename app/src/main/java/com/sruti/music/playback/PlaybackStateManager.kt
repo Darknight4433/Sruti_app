@@ -574,6 +574,7 @@ object PlaybackStateManager {
             } else {
                 dao.deleteFavorite(track.id)
             }
+            appContext?.let { com.sruti.music.sync.FirestoreSyncManager.triggerDebouncedBackup(it) }
         }
     }
 
@@ -604,6 +605,7 @@ object PlaybackStateManager {
             } else {
                 dao.deleteFavorite(track.id)
             }
+            appContext?.let { com.sruti.music.sync.FirestoreSyncManager.triggerDebouncedBackup(it) }
         }
     }
 

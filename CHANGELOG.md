@@ -4,6 +4,10 @@ All notable changes and releases for **Sruti Music** (`https://sruti-music.onren
 
 ---
 
+## v1.3.2 — Persistent Release Signing & Complete Cloud Backup
+- **Persistent Release Keystore**: Configured a dedicated release signing key (`keystore/sruti-release.jks`) so all future APK updates install cleanly in-place without package conflict errors across devices and build machines.
+- **Complete Firestore Backup Hooks**: Added automatic cloud sync triggers for all in-app actions — liking/unliking tracks, batch-liking, renaming playlists, importing M3U/device music playlists, and deleting playlists.
+
 ## v1.3.1 — Website Updates & Changelogs Redirect
 - **Updates, APKs & Changelogs Card**: Added a dedicated card in **Settings > Appearance & Themes** that opens `https://sruti-music.onrender.com/` so users can download new APK builds and read release notes.
 - **Dynamic App Version Display**: Updated the Settings footer to dynamically display the installed app version alongside a clickable link to `sruti-music.onrender.com`.
