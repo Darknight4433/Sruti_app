@@ -1,5 +1,9 @@
-﻿package com.sruti.music.ui
+package com.sruti.music.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,12 +15,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +54,19 @@ import com.sruti.music.components.GlassCircleButton
 import com.sruti.music.theme.GlassWhite
 import com.sruti.music.theme.LocalDynamicTheme
 import com.sruti.music.theme.NeonPurple
+
+private const val SRUTI_WEBSITE_URL = "https://sruti-music.onrender.com/"
+
+private fun openSrutiWebsite(context: Context) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SRUTI_WEBSITE_URL)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+    }
+}
 
 data class ThemeItem(
     val id: String,
@@ -88,6 +107,11 @@ fun SettingsAppearanceScreen(
     val playbackState by PlaybackStateManager.state.collectAsState()
     val currentTrack = playbackState.currentTrack
     val dynamicTheme = LocalDynamicTheme.current
+    val appVersionName = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.3.0"
+        }.getOrDefault("1.3.0")
+    }
 
     val bgStyles = remember {
         listOf(
@@ -318,6 +342,74 @@ fun SettingsAppearanceScreen(
                             contentDescription = "Account Settings",
                             tint = if (userProfile.isAuthenticated) dynamicTheme.primary else GlassWhite.copy(alpha = 0.6f),
                             modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
+            // 2.5. App Updates, APK Downloads & Changelogs Card
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    dynamicTheme.primary.copy(alpha = 0.16f),
+                                    Color(0x18FFFFFF)
+                                )
+                            )
+                        )
+                        .border(1.dp, dynamicTheme.primary.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                        .clickable { openSrutiWebsite(context) }
+                        .padding(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(dynamicTheme.primary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Updates & Downloads",
+                                tint = dynamicTheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Updates, APKs & Changelogs",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Download latest Sruti builds & view release notes",
+                                color = GlassWhite.copy(alpha = 0.7f),
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "sruti-music.onrender.com • Current v$appVersionName",
+                                color = dynamicTheme.primary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Open Website",
+                            tint = dynamicTheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -767,7 +859,7 @@ fun SettingsAppearanceScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "v1.1.0 â€¢ Made by Kavexa",
+                        text = "v$appVersionName • Made by Kavexa",
                         color = dynamicTheme.primary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium
@@ -777,6 +869,17 @@ fun SettingsAppearanceScreen(
                         text = "Crafted for pure, immersive audio listening",
                         color = GlassWhite.copy(alpha = 0.5f),
                         fontSize = 11.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "sruti-music.onrender.com",
+                        color = dynamicTheme.primary.copy(alpha = 0.85f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { openSrutiWebsite(context) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }

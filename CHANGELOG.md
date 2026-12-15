@@ -1,0 +1,30 @@
+# Sruti Music — Changelog
+
+All notable changes and releases for **Sruti Music** (`https://sruti-music.onrender.com/`).
+
+---
+
+## v1.3.1 — Website Updates & Changelogs Redirect
+- **Updates, APKs & Changelogs Card**: Added a dedicated card in **Settings > Appearance & Themes** that opens `https://sruti-music.onrender.com/` so users can download new APK builds and read release notes.
+- **Dynamic App Version Display**: Updated the Settings footer to dynamically display the installed app version alongside a clickable link to `sruti-music.onrender.com`.
+
+## v1.3.0 — YouTube Music Search, Cloud Sync & Permanent Covers
+- **YouTube Music Search Source**: Added `YouTubeMusicSource` (with Invidious & Piped API fallbacks) to `MusicSourceRegistry` so songs, remixes, covers, and OSTs found on YouTube appear in search and stream directly.
+- **In-App Playlist Firestore Cloud Sync**: Hooked `FirestoreSyncManager` into custom playlist creation, song additions, removals, and deletions, plus fixed anonymous/authenticated user ID resolution for automatic cloud backups.
+- **Permanent Local Cover Storage**: Added `ImageStorageHelper` to copy selected playlist cover photos and profile avatars into internal app storage (`files/covers/`), preventing Android from revoking temporary gallery URIs after restarts.
+
+## v1.2.2 — Adaptive Launcher Icon Redesign
+- Redesigned the app launcher icon with a high-contrast obsidian-neon adaptive icon and safe-zone scaling across all DPI densities (`mdpi` through `xxxhdpi`).
+
+## v1.2.1 — Automatic Spotify Playlist Sync & Continuous Matching
+- Added `SpotifySyncManager` for automatic 10-minute background syncing of imported Spotify playlists, new song detection, and continuous batched auto-matching.
+
+## v1.2.0 — Security & Privacy Hardening
+- Removed developer string literals and PII from the codebase, hardened `FileProvider`, disabled `adb backup`, and secured logcat output.
+
+## v1.1.0 — Multi-Select Actions, Pagination & Smart Shuffle
+- Added multi-select playlist actions, batch downloads, Spotify 100+ track pagination (up to 10k tracks), smart shuffle reversibility, and `FileProvider` audio sharing.
+- Improved playlist detail layout, sorting options, and unified dynamic song thumbnail theming across all screens.
+
+## v1.0.0 — Initial Release
+- Glossy dark glassmorphism UI with Media3 ExoPlayer background playback, lock-screen controls, local device audio scanning, JioSaavn & Jamendo online search, Spotify playlist import, and Firebase Google Authentication.
