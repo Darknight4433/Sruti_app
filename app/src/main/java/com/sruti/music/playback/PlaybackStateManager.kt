@@ -63,6 +63,8 @@ object PlaybackStateManager {
     private var prefsRepo: UserPreferencesRepository? = null
 
     private var positionTickerJob: Job? = null
+    private var vibeFetchJob: Job? = null
+    private var lastVibeSeedId: String? = null
 
     // Preserved for Smart Shuffle reversibility
     private val originalQueue = mutableListOf<Track>()
@@ -185,6 +187,9 @@ object PlaybackStateManager {
                         )
                     }
                     recordTrackPlayed(foundTrack)
+                    if (index >= _state.value.queue.lastIndex && !foundTrack.isLocal) {
+                        scheduleVibeContinuation(foundTrack)
+                    }
                 }
             }
 
@@ -300,6 +305,29 @@ object PlaybackStateManager {
         }
 
         recordTrackPlayed(track)
+        if (queueList.size <= 2 && !track.isLocal) {
+            scheduleVibeContinuation(track)
+        }
+    }
+
+    private fun scheduleVibeContinuation(seedTrack: Track) {
+        if (seedTrack.id.isBlank() || lastVibeSeedId == seedTrack.id) return
+        lastVibeSeedId = seedTrack.id
+        vibeFetchJob?.cancel()
+        vibeFetchJob = scope.launch {
+            val currentQueue = _state.value.queue
+            val excludeIds = currentQueue.map { it.id }.toSet()
+            val excludeTitles = currentQueue.map { it.title }.toSet()
+            val vibeTracks = com.sruti.music.online.VibeRecommendationEngine.fetchVibeTracks(
+                seedTrack = seedTrack,
+                excludeTrackIds = excludeIds,
+                excludeTitles = excludeTitles,
+                limit = 8
+            )
+            if (vibeTracks.isNotEmpty() && _state.value.currentTrack.id == seedTrack.id) {
+                addTracksToQueue(vibeTracks)
+            }
+        }
     }
 
     fun togglePlayPause() {
@@ -469,33 +497,26 @@ object PlaybackStateManager {
         val newSmart = !currentSmart
 
         if (newSmart) {
-            // Enable Smart Shuffle: preserve original order, insert marked recommendations
+            // Enable Smart Shuffle: preserve original order, insert real vibe recommendations
             val current = _state.value.currentTrack
             val currentQueue = _state.value.queue
             originalQueue.clear()
             originalQueue.addAll(currentQueue)
 
-            // Distinct recommendation placeholder architecture
-            val sampleRecommendation = Track(
-                id = "rec_smart_1",
-                title = "Starlight Serenade (Recommended)",
-                artist = "Sruti Discovery",
-                album = "Discovery Mix",
-                durationText = "3:45",
-                durationSeconds = 225,
-                artworkResId = R.drawable.sruti_artwork_fallback,
-                isRecommended = true
-            )
+            _state.update { it.copy(isSmartShuffleEnabled = true) }
 
-            val smartQueue = currentQueue.toMutableList()
-            val insertIndex = (_state.value.currentQueueIndex + 1).coerceAtMost(smartQueue.size)
-            smartQueue.add(insertIndex, sampleRecommendation)
-
-            _state.update {
-                it.copy(
-                    isSmartShuffleEnabled = true,
-                    queue = smartQueue
+            scope.launch {
+                val excludeIds = currentQueue.map { it.id }.toSet()
+                val excludeTitles = currentQueue.map { it.title }.toSet()
+                val recs = com.sruti.music.online.VibeRecommendationEngine.fetchVibeTracks(
+                    seedTrack = current,
+                    excludeTrackIds = excludeIds,
+                    excludeTitles = excludeTitles,
+                    limit = 5
                 )
+                if (recs.isNotEmpty() && _state.value.isSmartShuffleEnabled) {
+                    playTracksNext(recs)
+                }
             }
         } else {
             // Reversible restore to original playlist ordering!

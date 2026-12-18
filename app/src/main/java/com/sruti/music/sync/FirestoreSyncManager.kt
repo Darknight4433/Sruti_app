@@ -176,8 +176,10 @@ object FirestoreSyncManager {
         if (playlist.id == -999L) return@withContext false // Do not backup virtual downloads playlist
 
         val songs = database.musicDao().getSongsForPlaylistSync(playlistId)
+        // Firestore single document limit is 1 MiB; cap embedded song array to keep document well under 1 MiB
+        val songsForDoc = songs.take(400)
 
-        val songMaps = songs.map { song ->
+        val songMaps = songsForDoc.map { song ->
             mapOf(
                 "trackId" to song.trackId,
                 "title" to song.title,
@@ -244,10 +246,16 @@ object FirestoreSyncManager {
                     ?: return@withContext Result.failure(IllegalStateException("No user ID available"))
                 val allPlaylists = database.musicDao().getAllPlaylistsSync()
                 var playlistCount = 0
+                var firstError: Throwable? = null
                 for (pl in allPlaylists) {
                     if (pl.id != -999L) {
-                        if (backupPlaylistOrThrow(context, pl.id)) {
-                            playlistCount++
+                        runCatching {
+                            if (backupPlaylistOrThrow(context, pl.id)) {
+                                playlistCount++
+                            }
+                        }.onFailure { err ->
+                            Log.e(TAG, "Playlist '${pl.name}' backup failed: ${err.message}", err)
+                            if (firstError == null) firstError = err
                         }
                     }
                 }
@@ -280,7 +288,11 @@ object FirestoreSyncManager {
                     .set(favData, SetOptions.merge())
                     .await()
 
-                val msg = "Backed up $playlistCount playlists & ${favorites.size} favorites!"
+                val msg = if (firstError != null && playlistCount == 0 && allPlaylists.any { it.id != -999L }) {
+                    return@withContext Result.failure(firstError!!)
+                } else {
+                    "Backed up $playlistCount playlists & ${favorites.size} favorites!"
+                }
                 Log.d(TAG, msg)
                 Result.success(msg)
             } catch (e: Exception) {

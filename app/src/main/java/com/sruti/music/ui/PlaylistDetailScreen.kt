@@ -741,26 +741,48 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                // Right Actions: Shuffle & Big Circular Play Button (Spotify Hallmark!)
+                // Right Actions: Shuffle & Big Circular Play/Pause Button (Spotify Hallmark!)
+                val playlistTrackIds = remember(songs) { songs.map { it.trackId }.toSet() }
+                val isThisPlaylistActive = playbackState.currentTrack.id in playlistTrackIds
+                val isThisPlaylistPlaying = isThisPlaylistActive && playbackState.isPlaying
+                val isShuffleOn = playbackState.isShuffleEnabled
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = {
-                            if (playableSongs.isNotEmpty()) {
+                            val turningOn = !isShuffleOn
+                            PlaybackStateManager.toggleShuffle()
+                            if (turningOn && !isThisPlaylistActive && playableSongs.isNotEmpty()) {
                                 val shuffled = playableSongs.shuffled().map { toTrack(it) }
                                 onTrackSelected(shuffled.first(), shuffled)
                             }
                         },
                         enabled = playableSongs.isNotEmpty(),
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isShuffleOn) dynamicTheme.primary.copy(alpha = 0.22f)
+                                else Color(0xFF14171A)
+                            )
+                            .border(
+                                width = if (isShuffleOn) 1.2.dp else 1.dp,
+                                color = if (isShuffleOn) dynamicTheme.primary else Color(0x25FFFFFF),
+                                shape = CircleShape
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (playableSongs.isNotEmpty()) dynamicTheme.primary else Color(0x40FFFFFF),
-                            modifier = Modifier.size(22.dp)
+                            contentDescription = if (isShuffleOn) "Shuffle On" else "Shuffle Off",
+                            tint = when {
+                                playableSongs.isEmpty() -> Color(0x40FFFFFF)
+                                isShuffleOn -> dynamicTheme.primary
+                                else -> Color(0xFFA1A1AA)
+                            },
+                            modifier = Modifier.size(21.dp)
                         )
                     }
 
@@ -770,18 +792,23 @@ fun PlaylistDetailScreen(
                             .clip(CircleShape)
                             .background(if (playableSongs.isNotEmpty()) dynamicTheme.primary else Color(0x35FFFFFF))
                             .clickable(enabled = playableSongs.isNotEmpty()) {
-                                if (playableSongs.isNotEmpty()) {
-                                    val first = toTrack(playableSongs.first())
-                                    val queue = playableSongs.map { toTrack(it) }
-                                    onTrackSelected(first, queue)
+                                if (isThisPlaylistActive) {
+                                    PlaybackStateManager.togglePlayPause()
+                                } else if (playableSongs.isNotEmpty()) {
+                                    val queue = if (isShuffleOn) {
+                                        playableSongs.shuffled().map { toTrack(it) }
+                                    } else {
+                                        playableSongs.map { toTrack(it) }
+                                    }
+                                    onTrackSelected(queue.first(), queue)
                                 }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         val playIconColor = if (dynamicTheme.primary.luminance() > 0.55f) Color.Black else Color.White
                         Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Play",
+                            imageVector = if (isThisPlaylistPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isThisPlaylistPlaying) "Pause" else "Play",
                             tint = if (playableSongs.isNotEmpty()) playIconColor else Color(0x60FFFFFF),
                             modifier = Modifier.size(30.dp)
                         )

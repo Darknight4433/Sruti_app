@@ -546,9 +546,14 @@ fun AccountProfileDialog(
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
+                                        val isErr = syncStatusText?.contains("failed", ignoreCase = true) == true
                                         Text(
                                             text = syncStatusText ?: "Sync playlists & favorites with Firestore",
-                                            color = if (syncStatusText != null) Color(0xFF1DB954) else GlassWhite.copy(alpha = 0.70f),
+                                            color = when {
+                                                isErr -> Color(0xFFFF5252)
+                                                syncStatusText != null -> Color(0xFF1DB954)
+                                                else -> GlassWhite.copy(alpha = 0.70f)
+                                            },
                                             fontSize = 11.5.sp
                                         )
                                     }

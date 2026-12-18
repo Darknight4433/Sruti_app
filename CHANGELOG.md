@@ -4,6 +4,12 @@ All notable changes and releases for **Sruti Music** (`https://sruti-music.onren
 
 ---
 
+## v1.3.4 — Playlist Play/Pause & Shuffle Toggle, Vibe Auto-Play & Large-Playlist Backup Fix
+- **Playlist Shuffle Toggle**: Tapping Shuffle in a playlist now toggles `PlaybackStateManager.toggleShuffle()` and lights up with an active accent glow and border when enabled.
+- **Playlist Play/Pause Button**: The main circular Play button in `PlaylistDetailScreen` now switches to a Pause (`⏸`) icon when that playlist is actively playing and toggles play/pause without restarting from track 1.
+- **Vibe Continuation Engine (`VibeRecommendationEngine`)**: Picking a song or reaching the end of a queue automatically queues similar, playable tracks matching the song's artist and vibe/mood; Smart Shuffle also now pulls real vibe recommendations instead of placeholders.
+- **Resilient Firestore Backup**: Capped embedded songs per Firestore playlist document to prevent exceeding Firestore's 1 MiB document limit on large Spotify playlists, and prevented one failed playlist from blocking all other playlists and favorites.
+
 ## v1.3.3 — Spotify Import Cloud Sync & Honest Backup Diagnostics
 - **Spotify Import Firestore Backup**: Importing or auto-syncing a Spotify playlist now triggers `FirestoreSyncManager` immediately.
 - **Real Cloud Backup Status & Diagnostics**: `FirestoreSyncManager.backupAllWithResult` now surfaces exact playlist/favorite backup counts or real Firebase auth/permission errors in the Profile dialog instead of swallowing exceptions.
