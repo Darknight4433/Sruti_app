@@ -4,6 +4,9 @@ All notable changes and releases for **Sruti Music** (`https://sruti-music.onren
 
 ---
 
+## v1.3.5 — Non-Blocking Cloud Backup & Timeout Protection
+- **Fixed Infinite "Backing up to Cloud..." Hang**: Replaced unbounded `.await()` and blocking `backupMutex.withLock` in `FirestoreSyncManager` with `tryLock` and `withTimeoutOrNull` (12s–15s) so backups never hang indefinitely and immediately surface clear Auth/Firestore errors if a write fails or times out.
+
 ## v1.3.4 — Playlist Play/Pause & Shuffle Toggle, Vibe Auto-Play & Large-Playlist Backup Fix
 - **Playlist Shuffle Toggle**: Tapping Shuffle in a playlist now toggles `PlaybackStateManager.toggleShuffle()` and lights up with an active accent glow and border when enabled.
 - **Playlist Play/Pause Button**: The main circular Play button in `PlaylistDetailScreen` now switches to a Pause (`⏸`) icon when that playlist is actively playing and toggles play/pause without restarting from track 1.

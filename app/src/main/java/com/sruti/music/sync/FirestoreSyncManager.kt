@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 object FirestoreSyncManager {
 
@@ -143,7 +144,9 @@ object FirestoreSyncManager {
 
     private suspend fun ensureFirebaseAuthTokenOrThrow() {
         if (auth.currentUser == null) {
-            auth.signInAnonymously().await()
+            withTimeoutOrNull(12_000L) {
+                auth.signInAnonymously().await()
+            } ?: throw IllegalStateException("Firebase Auth timed out — check internet & enable Anonymous Auth in Firebase Console")
             Log.d(TAG, "Initialized anonymous token for Firestore access")
         }
     }
@@ -151,7 +154,9 @@ object FirestoreSyncManager {
     private suspend fun ensureFirebaseAuthToken() {
         if (auth.currentUser == null) {
             runCatching {
-                auth.signInAnonymously().await()
+                withTimeoutOrNull(12_000L) {
+                    auth.signInAnonymously().await()
+                }
                 Log.d(TAG, "Initialized anonymous token for Firestore access")
             }.onFailure { e ->
                 Log.e(TAG, "Anonymous sign-in failed (check Firebase Auth > Anonymous enabled): ${e.message}")
@@ -211,12 +216,14 @@ object FirestoreSyncManager {
         // Stable cloud document key
         val docKey = if (!playlist.spotifyId.isNullOrBlank()) "spotify_${playlist.spotifyId}" else "pl_${playlist.id}"
 
-        firestore.collection("users")
-            .document(userId)
-            .collection("playlists")
-            .document(docKey)
-            .set(docData, SetOptions.merge())
-            .await()
+        withTimeoutOrNull(15_000L) {
+            firestore.collection("users")
+                .document(userId)
+                .collection("playlists")
+                .document(docKey)
+                .set(docData, SetOptions.merge())
+                .await()
+        } ?: throw IllegalStateException("Firestore write timed out for '${playlist.name}' — check internet or Firestore Rules")
 
         Log.d(TAG, "Successfully backed up playlist '${playlist.name}' ($docKey) with ${songs.size} tracks to Firestore")
         true
@@ -239,66 +246,72 @@ object FirestoreSyncManager {
     suspend fun backupAllWithResult(context: Context): Result<String> = withContext(Dispatchers.IO) {
         val database = SrutiDatabase.getDatabase(context)
 
-        backupMutex.withLock {
-            try {
-                ensureFirebaseAuthTokenOrThrow()
-                val userId = getCurrentUserId(context) ?: resolveUserId(context)
-                    ?: return@withContext Result.failure(IllegalStateException("No user ID available"))
-                val allPlaylists = database.musicDao().getAllPlaylistsSync()
-                var playlistCount = 0
-                var firstError: Throwable? = null
-                for (pl in allPlaylists) {
-                    if (pl.id != -999L) {
-                        runCatching {
-                            if (backupPlaylistOrThrow(context, pl.id)) {
-                                playlistCount++
-                            }
-                        }.onFailure { err ->
-                            Log.e(TAG, "Playlist '${pl.name}' backup failed: ${err.message}", err)
-                            if (firstError == null) firstError = err
+        val locked = backupMutex.tryLock()
+        if (!locked) {
+            return@withContext Result.failure(IllegalStateException("A backup is already in progress. Try again in a moment."))
+        }
+        try {
+            ensureFirebaseAuthTokenOrThrow()
+            val userId = getCurrentUserId(context) ?: resolveUserId(context)
+                ?: return@withContext Result.failure(IllegalStateException("No user ID available"))
+            val allPlaylists = database.musicDao().getAllPlaylistsSync()
+            var playlistCount = 0
+            var firstError: Throwable? = null
+            for (pl in allPlaylists) {
+                if (pl.id != -999L) {
+                    runCatching {
+                        if (backupPlaylistOrThrow(context, pl.id)) {
+                            playlistCount++
                         }
+                    }.onFailure { err ->
+                        Log.e(TAG, "Playlist '${pl.name}' backup failed: ${err.message}", err)
+                        if (firstError == null) firstError = err
                     }
                 }
+            }
 
-                // Also backup favorites (even if empty so removals sync)
-                val favorites = database.musicDao().getAllFavoritesSync()
-                val favMaps = favorites.map { fav ->
-                    mapOf(
-                        "trackId" to fav.trackId,
-                        "title" to fav.title,
-                        "artist" to fav.artist,
-                        "album" to fav.album,
-                        "durationSeconds" to fav.durationSeconds,
-                        "mediaUriString" to (fav.mediaUriString ?: ""),
-                        "artworkUriString" to (fav.artworkUriString ?: ""),
-                        "isLocal" to fav.isLocal,
-                        "addedAt" to fav.addedAt
-                    )
-                }
-
-                val favData = hashMapOf(
-                    "items" to favMaps,
-                    "updatedAt" to System.currentTimeMillis()
+            // Also backup favorites (even if empty so removals sync)
+            val favorites = database.musicDao().getAllFavoritesSync()
+            val favMaps = favorites.map { fav ->
+                mapOf(
+                    "trackId" to fav.trackId,
+                    "title" to fav.title,
+                    "artist" to fav.artist,
+                    "album" to fav.album,
+                    "durationSeconds" to fav.durationSeconds,
+                    "mediaUriString" to (fav.mediaUriString ?: ""),
+                    "artworkUriString" to (fav.artworkUriString ?: ""),
+                    "isLocal" to fav.isLocal,
+                    "addedAt" to fav.addedAt
                 )
+            }
 
+            val favData = hashMapOf(
+                "items" to favMaps,
+                "updatedAt" to System.currentTimeMillis()
+            )
+
+            withTimeoutOrNull(15_000L) {
                 firestore.collection("users")
                     .document(userId)
                     .collection("data")
                     .document("favorites")
                     .set(favData, SetOptions.merge())
                     .await()
+            } ?: throw IllegalStateException("Firestore write timed out for favorites — check internet or Firestore Rules")
 
-                val msg = if (firstError != null && playlistCount == 0 && allPlaylists.any { it.id != -999L }) {
-                    return@withContext Result.failure(firstError!!)
-                } else {
-                    "Backed up $playlistCount playlists & ${favorites.size} favorites!"
-                }
-                Log.d(TAG, msg)
-                Result.success(msg)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed backupAll to Firestore: ${e.message}", e)
-                Result.failure(e)
+            val msg = if (firstError != null && playlistCount == 0 && allPlaylists.any { it.id != -999L }) {
+                return@withContext Result.failure(firstError!!)
+            } else {
+                "Backed up $playlistCount playlists & ${favorites.size} favorites!"
             }
+            Log.d(TAG, msg)
+            Result.success(msg)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed backupAll to Firestore: ${e.message}", e)
+            Result.failure(e)
+        } finally {
+            backupMutex.unlock()
         }
     }
 
