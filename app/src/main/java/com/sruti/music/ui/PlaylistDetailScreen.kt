@@ -1042,9 +1042,15 @@ fun PlaylistDetailScreen(
                                 },
                                 onRemoveFromPlaylist = {
                                     scope.launch {
-                                        database.musicDao().removeSongFromPlaylist(playlist.id, song.trackId)
-                                        com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
-                                        Toast.makeText(context, "Removed from playlist", Toast.LENGTH_SHORT).show()
+                                        if (playlist.id == -999L) {
+                                            downloadManager.deleteDownloadedTrack(song.trackId)
+                                            Toast.makeText(context, "Deleted offline download", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            database.musicDao().removeSongFromPlaylist(playlist.id, song.trackId)
+                                            com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
+                                            downloadManager.cleanupOrphanedDownload(song.trackId)
+                                            Toast.makeText(context, "Removed from playlist", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 },
                                 onDownload = {
@@ -1192,26 +1198,32 @@ fun PlaylistDetailScreen(
                         }
                     )
 
-                    if (playlist.id != -999L) {
-                        SelectionBottomActionItem(
-                            icon = Icons.Rounded.DeleteOutline,
-                            label = "Remove",
-                            tint = Color(0xFFFF5252),
-                            enabled = selectedTrackIds.isNotEmpty(),
-                            onClick = {
-                                val toRemove = selectedTrackIds.toSet()
-                                scope.launch {
+                    SelectionBottomActionItem(
+                        icon = Icons.Rounded.DeleteOutline,
+                        label = if (playlist.id == -999L) "Delete" else "Remove",
+                        tint = Color(0xFFFF5252),
+                        enabled = selectedTrackIds.isNotEmpty(),
+                        onClick = {
+                            val toRemove = selectedTrackIds.toSet()
+                            scope.launch {
+                                if (playlist.id == -999L) {
+                                    toRemove.forEach { trackId ->
+                                        downloadManager.deleteDownloadedTrack(trackId)
+                                    }
+                                    Toast.makeText(context, "Deleted ${toRemove.size} offline downloads", Toast.LENGTH_SHORT).show()
+                                } else {
                                     toRemove.forEach { trackId ->
                                         database.musicDao().removeSongFromPlaylist(playlist.id, trackId)
+                                        downloadManager.cleanupOrphanedDownload(trackId)
                                     }
                                     com.sruti.music.sync.FirestoreSyncManager.backupPlaylistAsync(context, playlist.id)
                                     Toast.makeText(context, "Removed ${toRemove.size} songs", Toast.LENGTH_SHORT).show()
-                                    isSelectionMode = false
-                                    selectedTrackIds = emptySet()
                                 }
+                                isSelectionMode = false
+                                selectedTrackIds = emptySet()
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -1286,9 +1298,11 @@ fun PlaylistDetailScreen(
                 TextButton(
                     onClick = {
                         scope.launch {
+                            val removedIds = songs.map { it.trackId }
                             database.musicDao().deletePlaylist(playlist.id)
                             database.musicDao().deletePlaylistSongs(playlist.id)
                             com.sruti.music.sync.FirestoreSyncManager.deletePlaylistAsync(context, playlist.id, playlist.spotifyId)
+                            removedIds.forEach { downloadManager.cleanupOrphanedDownload(it) }
                             showDeleteConfirmDialog = false
                             onBackClick()
                         }

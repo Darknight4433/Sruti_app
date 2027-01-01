@@ -4,6 +4,11 @@ All notable changes and releases for **Sruti Music** (`https://sruti-music.onren
 
 ---
 
+## v1.3.6 — Automatic Offline Download Storage Cleanup
+- **Physical File Deletion on Song/Playlist Removal**: Fixed `SrutiDownloadManager.deleteDownloadedTrack` to look up and delete the physical audio file from `Android/data/com.sruti.music/files/downloads/` (both via Room DB and `download_` filename hashes).
+- **Orphaned Download Cleanup**: Removing a song from a playlist, deleting a playlist, or deleting from the Downloads folder now automatically deletes unused offline audio files so they never leave hidden storage bloat on the phone.
+- **Clean Uninstall**: Because downloads reside in app-private external storage (`getExternalFilesDir`) with `allowBackup="false"`, uninstalling Sruti automatically removes all downloaded files.
+
 ## v1.3.5 — Non-Blocking Cloud Backup & Timeout Protection
 - **Fixed Infinite "Backing up to Cloud..." Hang**: Replaced unbounded `.await()` and blocking `backupMutex.withLock` in `FirestoreSyncManager` with `tryLock` and `withTimeoutOrNull` (12s–15s) so backups never hang indefinitely and immediately surface clear Auth/Firestore errors if a write fails or times out.
 

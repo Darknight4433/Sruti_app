@@ -1,4 +1,4 @@
-﻿package com.sruti.music.data.db
+package com.sruti.music.data.db
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
@@ -107,6 +107,9 @@ interface MusicDao {
 
     @Query("SELECT * FROM playlist_songs")
     fun getAllPlaylistSongs(): Flow<List<PlaylistSongEntity>>
+
+    @Query("SELECT * FROM playlist_songs")
+    suspend fun getAllPlaylistSongsSync(): List<PlaylistSongEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylistSong(song: PlaylistSongEntity)

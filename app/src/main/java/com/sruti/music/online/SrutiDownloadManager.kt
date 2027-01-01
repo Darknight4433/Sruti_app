@@ -273,16 +273,43 @@ class SrutiDownloadManager(private val context: Context) {
 
     fun deleteDownloadedTrack(trackId: String): Boolean {
         val record = _downloads.value[trackId]
-        val filePath = record?.localFilePath
-        if (filePath != null) {
-            val file = File(filePath)
+        val memPath = record?.localFilePath
+        if (memPath != null) {
+            val file = File(memPath)
             if (file.exists()) file.delete()
         }
         scope.launch {
+            val dbRecord = database.musicDao().getDownloadByTrackId(trackId)
+            dbRecord?.localFilePath?.let { dbPath ->
+                val f = File(dbPath)
+                if (f.exists()) f.delete()
+            }
+            if (trackId.startsWith("download_")) {
+                downloadDir.listFiles()?.forEach { f ->
+                    if ("download_${f.name.hashCode()}" == trackId && f.exists()) {
+                        f.delete()
+                    }
+                }
+            }
             database.musicDao().deleteDownload(trackId)
         }
         _downloads.update { it - trackId }
         return true
+    }
+
+    /**
+     * Deletes the offline downloaded file if the track is no longer present
+     * in any playlist or favorites, preventing hidden orphan storage bloat.
+     */
+    fun cleanupOrphanedDownload(trackId: String) {
+        scope.launch {
+            val allPlaylistSongs = database.musicDao().getAllPlaylistSongsSync()
+            val isStillInPlaylist = allPlaylistSongs.any { it.trackId == trackId }
+            val isFavorite = database.musicDao().isFavorite(trackId)
+            if (!isStillInPlaylist && !isFavorite) {
+                deleteDownloadedTrack(trackId)
+            }
+        }
     }
 
     fun getDownloadedTracks(): List<Track> {
